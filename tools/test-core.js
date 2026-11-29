@@ -169,15 +169,20 @@ check(
 check('当前不在列表时从头找', core.nextUnread(seq, 'F/other.md', { 'F/a.md': 1 }, 1, false).target.basename, 'b');
 check('空列表不炸', core.nextUnread([], 'F/a.md', {}, 1, false).target, null);
 
-// 13. 手势方向：阈值、斜滑、短滑
+// 13. 手势方向：8 个方位、阈值、斜向判定
 check('右滑', core.swipeDirection(60, 8, 30), 'right');
 check('左滑', core.swipeDirection(-60, 8, 30), 'left');
 check('上滑', core.swipeDirection(6, -60, 30), 'up');
 check('下滑', core.swipeDirection(6, 60, 30), 'down');
-check('斜滑看主轴（横向）', core.swipeDirection(40, 34, 30), 'right');
-check('斜滑看主轴（纵向）', core.swipeDirection(20, -45, 30), 'up');
 check('短滑不算手势', core.swipeDirection(12, 12, 30), null);
 check('刚好到阈值', core.swipeDirection(30, 0, 30), 'right');
+check('略偏的横滑仍是横滑', core.swipeDirection(60, 20, 30), 'right');
+check('四十五度右下滑', core.swipeDirection(60, 50, 30), 'down-right');
+check('四十五度左下滑', core.swipeDirection(-60, 50, 30), 'down-left');
+check('四十五度右上滑', core.swipeDirection(60, -50, 30), 'up-right');
+check('四十五度左上滑', core.swipeDirection(-60, -50, 30), 'up-left');
+check('纵向为主时仍是纵滑', core.swipeDirection(20, -45, 30), 'up');
+check('斜向但短的一轴不够长就按主轴', core.swipeDirection(70, 18, 30), 'right');
 
 console.log('通过 ' + pass + ' 项');
 if (failures.length) {

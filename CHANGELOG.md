@@ -1,3 +1,9 @@
+# 0.5.0
+
+- Eight swipe directions on the bar and the dot: left, right, up, down, plus up-left, up-right, down-left and down-right. Each is bound to its own command in settings.
+- Diagonal detection needs both axes to travel far enough, so a slightly tilted straight swipe still counts as straight instead of firing a diagonal command.
+- The settings list groups the four diagonals under their own heading.
+
 # 0.4.0
 
 - All four swipe directions on the bar and on the collapsed dot can be bound to any command, including commands registered by other plugins. Configure them in settings under "手势".

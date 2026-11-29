@@ -193,14 +193,28 @@ function nextUnread(list, path, readMap, direction, loop) {
 	return { target: null, scanned: total };
 }
 /**
- * 把一次滑动转成方向；不够长或两个方向都不到阈值时返回 null。
- * 斜着滑时以位移更大的轴为准。
+ * 把一次滑动转成八个方向之一，不够长返回 null。
+ * 规则：较小的轴不到较大轴的 45% 时算直线（左/右/上/下）；
+ * 两轴都超过阈值的一定比例时才算斜向，避免随手一滑被误判成斜角。
  */
 function swipeDirection(dx, dy, threshold) {
 	const limit = threshold || 30;
-	if (Math.abs(dx) < limit && Math.abs(dy) < limit) return null;
-	if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? 'left' : 'right';
-	return dy < 0 ? 'up' : 'down';
+	const ax = Math.abs(dx);
+	const ay = Math.abs(dy);
+	const major = Math.max(ax, ay);
+	const minor = Math.min(ax, ay);
+	if (Math.hypot(dx, dy) < limit) return null;
+
+	const horizontal = (value) => (value < 0 ? 'left' : 'right');
+	const vertical = (value) => (value < 0 ? 'up' : 'down');
+
+	if (minor < major * 0.45) {
+		return ax >= ay ? horizontal(dx) : vertical(dy);
+	}
+	if (minor >= limit * 0.7) {
+		return (dy < 0 ? 'up-' : 'down-') + (dx < 0 ? 'left' : 'right');
+	}
+	return ax >= ay ? horizontal(dx) : vertical(dy);
 }
 // ---------------- core:end ----------------
 
@@ -220,6 +234,10 @@ const DEFAULT_SETTINGS = {
 	swipeRight: 'folder-flow:next',
 	swipeUp: '',
 	swipeDown: 'folder-flow:collapse',
+	swipeUpLeft: '',
+	swipeUpRight: '',
+	swipeDownLeft: '',
+	swipeDownRight: '',
 };
 
 class FolderSheetModal extends Modal {
@@ -497,6 +515,11 @@ class FolderFlowSettingTab extends PluginSettingTab {
 		addSwipe('右滑', '默认：下一篇', 'swipeRight');
 		addSwipe('上滑', '默认：无', 'swipeUp');
 		addSwipe('下滑', '默认：收起薄条', 'swipeDown');
+		containerEl.createEl('h4', { text: '斜向（需要两个方向都滑得够长才会触发）' });
+		addSwipe('左上滑', '默认：无', 'swipeUpLeft');
+		addSwipe('右上滑', '默认：无', 'swipeUpRight');
+		addSwipe('左下滑', '默认：无', 'swipeDownLeft');
+		addSwipe('右下滑', '默认：无', 'swipeDownRight');
 	}
 }
 
@@ -766,10 +789,26 @@ module.exports = class FolderFlowPlugin extends Plugin {
 
 	/** 手势绑定的命令 id；空串表示这个方向不做事。 */
 	swipeCommand(direction) {
-		if (direction === 'left') return this.settings.swipeLeft;
-		if (direction === 'right') return this.settings.swipeRight;
-		if (direction === 'up') return this.settings.swipeUp;
-		return this.settings.swipeDown;
+		switch (direction) {
+			case 'left':
+				return this.settings.swipeLeft;
+			case 'right':
+				return this.settings.swipeRight;
+			case 'up':
+				return this.settings.swipeUp;
+			case 'down':
+				return this.settings.swipeDown;
+			case 'up-left':
+				return this.settings.swipeUpLeft;
+			case 'up-right':
+				return this.settings.swipeUpRight;
+			case 'down-left':
+				return this.settings.swipeDownLeft;
+			case 'down-right':
+				return this.settings.swipeDownRight;
+			default:
+				return '';
+		}
 	}
 
 	runSwipe(direction) {
