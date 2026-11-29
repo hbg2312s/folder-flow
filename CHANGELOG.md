@@ -1,3 +1,10 @@
+# 0.6.0
+
+- The collapsed dot can be dragged: press and hold for 0.4 seconds (a short vibration on Android), then move it. Releasing snaps it to the nearest screen edge and remembers the height.
+- Releasing without moving still opens the folder sheet, as before.
+- The position survives restarts, rotation and resizing; it is kept inside the safe area and away from the top bar.
+- Settings: choose which edge the dot snaps to, or reset it to the default bottom-right corner.
+
 # 0.5.0
 
 - Eight swipe directions on the bar and the dot: left, right, up, down, plus up-left, up-right, down-left and down-right. Each is bound to its own command in settings.

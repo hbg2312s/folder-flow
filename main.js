@@ -216,6 +216,22 @@ function swipeDirection(dx, dy, threshold) {
 	}
 	return ax >= ay ? horizontal(dx) : vertical(dy);
 }
+/** 圆点松手后吸附到哪一侧：以屏幕中线为准。 */
+function nearestSide(centerX, viewportWidth) {
+	const width = Number(viewportWidth) || 0;
+	if (!width) return 'right';
+	return centerX < width / 2 ? 'left' : 'right';
+}
+
+/** 圆点的纵向位置限制：不低于安全区，也不高到贴着标题栏。 */
+function clampDotBottom(bottom, viewportHeight, safeBottom) {
+	const height = Number(viewportHeight) || 0;
+	const min = (Number(safeBottom) || 0) + 8;
+	const max = Math.max(min, height - 96);
+	const value = Number(bottom);
+	if (!Number.isFinite(value)) return min;
+	return Math.min(Math.max(value, min), max);
+}
 // ---------------- core:end ----------------
 
 const DEFAULT_SETTINGS = {
@@ -238,6 +254,8 @@ const DEFAULT_SETTINGS = {
 	swipeUpRight: '',
 	swipeDownLeft: '',
 	swipeDownRight: '',
+	dotSide: 'right',
+	dotBottom: null,
 };
 
 class FolderSheetModal extends Modal {
@@ -520,6 +538,34 @@ class FolderFlowSettingTab extends PluginSettingTab {
 		addSwipe('右上滑', '默认：无', 'swipeUpRight');
 		addSwipe('左下滑', '默认：无', 'swipeDownLeft');
 		addSwipe('右下滑', '默认：无', 'swipeDownRight');
+
+		containerEl.createEl('h3', { text: '圆点' });
+		new Setting(containerEl)
+			.setName('吸附到哪一侧')
+			.setDesc('长按圆点可以直接拖动它；松手后会自动吸附到离屏幕中线最近的一侧。')
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOption('right', '右侧')
+					.addOption('left', '左侧')
+					.setValue(this.plugin.settings.dotSide === 'left' ? 'left' : 'right')
+					.onChange(async (value) => {
+						this.plugin.settings.dotSide = value === 'left' ? 'left' : 'right';
+						this.plugin.applyDotPosition();
+						await this.plugin.saveSettings();
+					}),
+			);
+		new Setting(containerEl)
+			.setName('恢复默认位置')
+			.setDesc('回到右下角、距底边一个安全区的位置。')
+			.addButton((button) =>
+				button.setButtonText('重置').onClick(async () => {
+					this.plugin.settings.dotSide = 'right';
+					this.plugin.settings.dotBottom = null;
+					this.plugin.applyDotPosition();
+					await this.plugin.saveSettings();
+					new Notice('圆点已回到右下角');
+				}),
+			);
 	}
 }
 
@@ -567,7 +613,10 @@ module.exports = class FolderFlowPlugin extends Plugin {
 		this.registerEvent(this.app.workspace.on('file-open', () => this.updateBar()));
 		this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.updateBar()));
 		this.registerEvent(this.app.workspace.on('layout-change', () => this.updateBar()));
-		this.registerDomEvent(window, 'resize', () => this.updateBar());
+		this.registerDomEvent(window, 'resize', () => {
+			this.applyDotPosition();
+			this.updateBar();
+		});
 		if (window.visualViewport) {
 			this.registerDomEvent(window.visualViewport, 'resize', () => this.updateBar());
 		}
@@ -696,19 +745,23 @@ module.exports = class FolderFlowPlugin extends Plugin {
 		this.attachSwipe(bar);
 		this.barEl = bar;
 		this.dotEl = this.buildDot();
+		this.applyDotPosition();
 	}
 
 	buildDot() {
 		const dot = document.body.createEl('button', { cls: 'folder-flow-dot' });
-		dot.setAttr('aria-label', '展开阅读薄条');
+		dot.setAttr('aria-label', '展开阅读薄条，长按可拖动');
 		dot.createSpan({ cls: 'ff-dot-text', text: '' });
 
 		let startX = 0;
 		let startY = 0;
 		let tracking = false;
 		let swiped = false;
-		let longPressed = false;
+		let dragging = false;
+		let dragDistance = 0;
 		let timer = null;
+		let grabX = 0;
+		let grabY = 0;
 
 		const clearTimer = () => {
 			if (timer) {
@@ -720,23 +773,58 @@ module.exports = class FolderFlowPlugin extends Plugin {
 		dot.addEventListener('pointerdown', (event) => {
 			tracking = true;
 			swiped = false;
-			longPressed = false;
+			dragging = false;
+			dragDistance = 0;
 			startX = event.clientX;
 			startY = event.clientY;
+			const rect = dot.getBoundingClientRect();
+			grabX = event.clientX - rect.left;
+			grabY = event.clientY - rect.top;
 			clearTimer();
 			timer = window.setTimeout(() => {
 				timer = null;
 				if (!tracking || swiped) return;
-				longPressed = true;
-				this.openSheet();
-			}, 500);
+				dragging = true;
+				dot.addClass('is-dragging');
+				this.buzz(12);
+			}, 400);
+		});
+
+		dot.addEventListener('pointermove', (event) => {
+			if (!tracking) return;
+			const dx = event.clientX - startX;
+			const dy = event.clientY - startY;
+			if (!dragging) {
+				if (Math.hypot(dx, dy) > 10) clearTimer();
+				return;
+			}
+			dragDistance = Math.hypot(dx, dy);
+			dot.style.left = Math.round(event.clientX - grabX) + 'px';
+			dot.style.top = Math.round(event.clientY - grabY) + 'px';
+			dot.style.right = 'auto';
+			dot.style.bottom = 'auto';
 		});
 
 		dot.addEventListener('pointerup', (event) => {
 			clearTimer();
 			if (!tracking) return;
 			tracking = false;
-			if (longPressed) return;
+
+			if (dragging) {
+				dragging = false;
+				dot.removeClass('is-dragging');
+				dot.style.left = '';
+				dot.style.top = '';
+				dot.style.right = '';
+				dot.style.bottom = '';
+				if (dragDistance < 8) {
+					this.openSheet();
+					return;
+				}
+				this.saveDotPosition();
+				return;
+			}
+
 			const direction = swipeDirection(
 				event.clientX - startX,
 				event.clientY - startY,
@@ -753,9 +841,71 @@ module.exports = class FolderFlowPlugin extends Plugin {
 		dot.addEventListener('pointercancel', () => {
 			clearTimer();
 			tracking = false;
+			dragging = false;
+			dot.removeClass('is-dragging');
+			dot.style.left = '';
+			dot.style.top = '';
+			dot.style.right = '';
+			dot.style.bottom = '';
+			this.applyDotPosition();
 		});
 
 		return dot;
+	}
+
+	/** 读 CSS 里的底部安全区（iOS 刘海屏 / Home 指示条）。 */
+	safeAreaBottom() {
+		try {
+			const raw = getComputedStyle(document.documentElement)
+				.getPropertyValue('--safe-area-inset-bottom')
+				.trim();
+			const value = parseFloat(raw);
+			return Number.isFinite(value) ? value : 0;
+		} catch (error) {
+			return 0;
+		}
+	}
+
+	/** 把圆点摆到记住的位置：左右吸附 + 纵向偏移。 */
+	applyDotPosition() {
+		const dot = this.dotEl;
+		if (!dot) return;
+		const side = this.settings.dotSide === 'left' ? 'left' : 'right';
+		dot.toggleClass('is-left', side === 'left');
+		dot.style.left = side === 'left' ? '16px' : 'auto';
+		dot.style.right = side === 'right' ? '16px' : 'auto';
+		dot.style.bottom =
+			typeof this.settings.dotBottom === 'number'
+				? clampDotBottom(
+						this.settings.dotBottom,
+						window.innerHeight,
+						this.safeAreaBottom(),
+					) + 'px'
+				: '';
+	}
+
+	/** 拖动结束后：按屏幕中线吸附左右，纵向夹在可视范围内。 */
+	saveDotPosition() {
+		const dot = this.dotEl;
+		if (!dot) return;
+		const rect = dot.getBoundingClientRect();
+		const width = window.innerWidth || document.documentElement.clientWidth;
+		this.settings.dotSide = nearestSide(rect.left + rect.width / 2, width);
+		this.settings.dotBottom = clampDotBottom(
+			window.innerHeight - rect.bottom,
+			window.innerHeight,
+			this.safeAreaBottom(),
+		);
+		this.applyDotPosition();
+		void this.saveSettings();
+	}
+
+	buzz(ms) {
+		try {
+			if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(ms);
+		} catch (error) {
+			/* iOS 不支持震动，忽略 */
+		}
 	}
 
 	setCollapsed(value) {

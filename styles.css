@@ -145,6 +145,17 @@
 	color: var(--text-faint);
 }
 
+.folder-flow-dot.is-left {
+	right: auto;
+	left: 16px;
+}
+
+.folder-flow-dot.is-dragging {
+	transition: none;
+	transform: scale(1.08);
+	cursor: grabbing;
+}
+
 /* ---------- 底部面板 ---------- */
 
 .modal-container.ff-sheet-container {

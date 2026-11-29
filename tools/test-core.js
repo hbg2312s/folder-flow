@@ -18,7 +18,7 @@ const sandbox = { module: { exports: {} }, console };
 vm.createContext(sandbox);
 vm.runInContext(
 	coreSource +
-		'\nmodule.exports = { normOrder, cmpName, sorterFor, sortFiles, collectNotes, indexPath, step, positionLabel, keyboardOpen, resolveQueue, nextUnread, swipeDirection, ORDER_KEYS };',
+		'\nmodule.exports = { normOrder, cmpName, sorterFor, sortFiles, collectNotes, indexPath, step, positionLabel, keyboardOpen, resolveQueue, nextUnread, swipeDirection, nearestSide, clampDotBottom, ORDER_KEYS };',
 	sandbox,
 );
 const core = sandbox.module.exports;
@@ -183,6 +183,17 @@ check('四十五度右上滑', core.swipeDirection(60, -50, 30), 'up-right');
 check('四十五度左上滑', core.swipeDirection(-60, -50, 30), 'up-left');
 check('纵向为主时仍是纵滑', core.swipeDirection(20, -45, 30), 'up');
 check('斜向但短的一轴不够长就按主轴', core.swipeDirection(70, 18, 30), 'right');
+
+// 14. 圆点吸附与夹取
+check('中线左侧吸附左边', core.nearestSide(100, 400), 'left');
+check('中线右侧吸附右边', core.nearestSide(300, 400), 'right');
+check('正好中线算右边', core.nearestSide(200, 400), 'right');
+check('宽度未知时靠右', core.nearestSide(100, 0), 'right');
+check('不低于安全区', core.clampDotBottom(10, 800, 34), 42);
+check('中间位置保持', core.clampDotBottom(500, 800, 34), 500);
+check('不高于上部留白', core.clampDotBottom(900, 800, 34), 704);
+check('非法值回落到安全区', core.clampDotBottom(null, 800, 34), 42);
+check('无安全区时留 8px', core.clampDotBottom(0, 800, 0), 8);
 
 console.log('通过 ' + pass + ' 项');
 if (failures.length) {
